@@ -6,8 +6,10 @@ Data source: connpass API v2, group_id 5408 (CoderDojo Nisshin).
 Requires the CONNPASS_API_KEY environment variable (X-API-Key header).
 Only events starting today or later (JST) are listed, in start order.
 """
+import html
 import json
 import os
+import re
 import sys
 import time
 import urllib.request
@@ -65,6 +67,26 @@ def yaml_scalar(value):
     return value
 
 
+def venue_text(ev):
+    """Place name plus room/online detail from the event description.
+
+    The API's ``place`` field is just the venue (e.g. にぎわい交流館);
+    the room (e.g. 1F 会議室3) and online note live in the description,
+    in a line like 「場所： 日進市にぎわい交流館 1F 会議室3 / オンライン会議室」.
+    """
+    place = (ev.get("place") or ev.get("address") or "").strip()
+    desc = html.unescape(re.sub(r"<[^>]+>", " ", ev.get("description") or ""))
+    desc = desc.replace("*", " ")
+    room = re.search(r"(?:\d+\s*F\s*)?会議室\s*\d+", desc)
+    parts = [place] if place else []
+    if room and room.group(0).replace(" ", "") not in place.replace(" ", ""):
+        parts.append(re.sub(r"\s+", " ", room.group(0)).strip())
+    text = " ".join(parts)
+    if "オンライン" in desc and "オンライン" not in text:
+        text = f"{text} & オンライン" if text else "オンライン"
+    return text
+
+
 def main():
     now = datetime.now(JST)
     today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
@@ -79,7 +101,7 @@ def main():
             date_str = f"{started:%Y/%m/%d %H:%M}-{ended:%H:%M}"
         else:
             date_str = f"{started:%Y/%m/%d %H:%M}-{ended:%Y/%m/%d %H:%M}"
-        text = (ev.get("place") or ev.get("address") or "").strip()
+        text = venue_text(ev)
         upcoming.append(
             {"date": date_str, "link": ev["url"], "text": text}
         )
